@@ -26,6 +26,7 @@ export const users = mysqlTable(
     school_name: varchar("school_name", { length: 200 }).notNull(),
     city: varchar("city", { length: 100 }).notNull().default(""),
     state: varchar("state", { length: 100 }).notNull().default(""),
+    preferred_language: varchar("preferred_language", { length: 32 }).notNull().default("en"),
     role: mysqlEnum("role", ["STUDENT", "ADMIN"]).notNull().default("STUDENT"),
     is_active: boolean("is_active").notNull().default(true),
     referral_code: varchar("referral_code", { length: 32 }),

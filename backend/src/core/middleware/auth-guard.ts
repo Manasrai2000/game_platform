@@ -16,6 +16,7 @@ export interface AuthenticatedUser {
   schoolName: string | null;
   city: string | null;
   state: string | null;
+  preferredLanguage: string;
   isActive: boolean;
   referralCode: string | null;
   referredByCode: string | null;
@@ -63,6 +64,7 @@ export async function requireAuth(
         schoolName: users.school_name,
         city: users.city,
         state: users.state,
+        preferredLanguage: users.preferred_language,
         isActive: users.is_active,
         referralCode: users.referral_code,
         referredByCode: users.referred_by_code,
@@ -102,6 +104,7 @@ export async function requireAuth(
       schoolName: sessionData.schoolName,
       city: sessionData.city,
       state: sessionData.state,
+      preferredLanguage: sessionData.preferredLanguage || "en",
       isActive: sessionData.isActive,
       referralCode: sessionData.referralCode,
       referredByCode: sessionData.referredByCode,

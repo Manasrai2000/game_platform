@@ -16,6 +16,7 @@ export const registerSchema = z.object({
   schoolName: z.string().min(2, "School name is required").max(200),
   city: z.string().min(1, "City is required").max(100),
   state: z.string().min(1, "State is required").max(100),
+  preferredLanguage: z.string().min(1).max(32).optional(),
   password: z.string().min(8, "Password must be at least 8 characters").max(100),
   otp: z.string().min(6, "Verification code must be 6 digits").max(6, "Verification code must be 6 digits"),
   referralCode: z.string().max(32).optional(),
@@ -43,6 +44,7 @@ export const updateProfileSchema = z.object({
   schoolName: z.string().max(200).optional(),
   city: z.string().max(100).optional(),
   state: z.string().max(100).optional(),
+  preferredLanguage: z.string().min(1).max(32).optional(),
   password: z.string().min(8, "Password must be at least 8 characters").max(100).optional(),
 });
 

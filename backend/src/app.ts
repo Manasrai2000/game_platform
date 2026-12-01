@@ -31,18 +31,34 @@ export function createApp(): express.Application {
   ];
 
   app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
-          callback(null, true);
-        } else if (env.NODE_ENV !== "production") {
-          callback(null, true); // Permissive in local development
-        } else {
-          callback(new Error("Origin not allowed by CORS policy"));
-        }
-      },
-      credentials: true,
-      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    cors((req, callback) => {
+      const origin = req.headers.origin;
+      // Allow embedded external SCORM/game activities to call the token-scoped state APIs
+      if (req.path.startsWith("/api/v1/activities/scorm")) {
+        callback(null, {
+          origin: origin || true,
+          credentials: true,
+          methods: ["GET", "POST", "OPTIONS"],
+          allowedHeaders: ["Content-Type", "Authorization"],
+        });
+        return;
+      }
+
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, {
+          origin: true,
+          credentials: true,
+          methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        });
+      } else if (env.NODE_ENV !== "production") {
+        callback(null, {
+          origin: true,
+          credentials: true,
+          methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        });
+      } else {
+        callback(new Error("Origin not allowed by CORS policy"));
+      }
     })
   );
 

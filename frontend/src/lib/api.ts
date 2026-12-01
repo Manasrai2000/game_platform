@@ -16,6 +16,7 @@ export interface ApiUser {
   schoolName?: string;
   city?: string;
   state?: string;
+  preferredLanguage?: string;
   isActive?: boolean;
   referralCode?: string | null;
   referredByCode?: string | null;
@@ -164,6 +165,16 @@ export interface ClassItem {
   created_at?: string;
 }
 
+export interface LanguageItem {
+  id: number;
+  name: string;
+  code: string;
+  displayOrder: number;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface PaginationMeta {
   total: number;
   page: number;
@@ -171,17 +182,38 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
+export interface ActivityLanguageLink {
+  id: number;
+  languageCode: string;
+  languageName: string;
+  demoUrl: string | null;
+  fullUrl: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
+export interface StudentActivityLanguage {
+  languageCode: string;
+  languageName: string;
+  isDefault: boolean;
+  hasDemo: boolean;
+  hasFull: boolean;
+  playUrl: string | null;
+}
+
 export interface AdminActivityItem {
   id: number;
   classId: number;
   className: string;
   title: string;
+  description?: string | null;
   version: number;
-  storagePath: string;
-  entryFile: string;
+  storagePath: string | null;
+  entryFile: string | null;
   totalCheckpoints: number;
   demoCheckpointsCount: number;
   isActive: boolean;
+  languages?: ActivityLanguageLink[];
   createdAt: string;
   updatedAt: string;
 }
@@ -216,6 +248,7 @@ export interface AdminPromoCodeItem {
 
 export interface StudentJourneyResponse {
   hasPackage: boolean;
+  activityToken?: string;
   message?: string;
   className?: string;
   class?: {
@@ -225,18 +258,27 @@ export interface StudentJourneyResponse {
   activity?: {
     id: number;
     title: string;
-    description: string;
+    description: string | null;
     version: number;
-    storagePath: string;
-    entryFile: string;
+    storagePath: string | null;
+    entryFile: string | null;
     totalCheckpoints: number;
     demoCheckpoints?: number;
-    playUrl: string;
+    playUrl: string | null;
+    selectedLanguage?: {
+      languageCode: string;
+      languageName: string;
+    } | null;
+    languages?: StudentActivityLanguage[];
   };
   progress?: {
     currentCheckpoint: number;
     maxCompletedCheckpoint: number;
     isCompleted: boolean;
+    preferredLanguage?: string | null;
+    lastVisitedUrl?: string | null;
+    lessonLocation?: string | null;
+    suspendData?: string | null;
     journeyState: any;
     lastPlayedAt: string;
   };
@@ -443,6 +485,7 @@ export const api = {
     schoolName: string;
     city: string;
     state: string;
+    preferredLanguage?: string;
     password: string;
     otp: string;
     referralCode?: string;
@@ -477,6 +520,7 @@ export const api = {
     schoolName?: string;
     city?: string;
     state?: string;
+    preferredLanguage?: string;
     password?: string;
   }) =>
     request<{ user: ApiUser }>("/auth/me", {
@@ -582,6 +626,48 @@ export const api = {
       body: JSON.stringify({ items }),
     }),
 
+  // Languages Management
+  getActiveLanguages: () =>
+    request<{ languages: LanguageItem[] }>("/languages/active", {
+      method: "GET",
+    }),
+
+  getAllLanguages: () =>
+    request<{ languages: LanguageItem[] }>("/languages", {
+      method: "GET",
+    }),
+
+  createLanguage: (data: {
+    name: string;
+    code: string;
+    displayOrder?: number;
+    isActive?: boolean;
+  }) =>
+    request<{ language: LanguageItem }>("/languages", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateLanguage: (
+    id: number,
+    data: { name?: string; code?: string; displayOrder?: number; isActive?: boolean }
+  ) =>
+    request<{ language: LanguageItem }>(`/languages/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteLanguage: (id: number) =>
+    request<{ message: string }>(`/languages/${id}`, {
+      method: "DELETE",
+    }),
+
+  reorderLanguages: (items: { id: number; displayOrder: number }[]) =>
+    request<{ languages: LanguageItem[] }>("/languages/reorder", {
+      method: "PATCH",
+      body: JSON.stringify({ items }),
+    }),
+
   // Activities & Journey Management
   getAdminActivities: () =>
     request<{ activities: AdminActivityItem[] }>("/activities/admin", {
@@ -625,9 +711,79 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
-  getMyJourney: () =>
-    request<StudentJourneyResponse>("/activities/my-journey", {
+  saveAdminActivityLinks: (data: {
+    classId: number;
+    title: string;
+    description?: string | null;
+    totalCheckpoints: number;
+    demoCheckpointsCount: number;
+    isActive?: boolean;
+    languages: Array<{
+      languageCode: string;
+      languageName: string;
+      demoUrl?: string | null;
+      fullUrl?: string | null;
+      isDefault?: boolean;
+      isActive?: boolean;
+    }>;
+  }) =>
+    request<{ activity: AdminActivityItem; languages: ActivityLanguageLink[] }>(
+      "/activities/admin/links",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    ),
+
+  getMyJourney: (lang?: string) => {
+    const query = lang ? `?lang=${encodeURIComponent(lang)}` : "";
+    return request<StudentJourneyResponse>(`/activities/my-journey${query}`, {
       method: "GET",
+    });
+  },
+
+  setStudentActivityLanguage: (languageCode: string) =>
+    request<{ languageCode: string; languageName: string }>("/activities/my-journey/language", {
+      method: "PATCH",
+      body: JSON.stringify({ languageCode }),
+    }),
+
+  saveScormState: (data: {
+    lastVisitedUrl?: string | null;
+    lessonLocation?: string | null;
+    suspendData?: string | null;
+    preferredLanguage?: string;
+    score?: number;
+    completedCheckpoint?: number;
+    nextCheckpoint?: number;
+    stateData?: Record<string, unknown>;
+  }) =>
+    request<{
+      variables: {
+        isSubscribed: boolean;
+        hasActiveSubscription: boolean;
+        lang: string;
+        demoLimit: number;
+        checkpoint: number;
+        maxCompleted: number;
+        totalCheckpoints: number;
+      };
+      progress: {
+        currentCheckpoint: number;
+        maxCompletedCheckpoint: number;
+        isCompleted: boolean;
+        lastVisitedUrl: string | null;
+        lessonLocation: string | null;
+        suspendData: string | null;
+        preferredLanguage: string;
+        journeyState: any;
+        lastPlayedAt: string;
+      };
+      demoCompleted?: boolean;
+      subscriptionRequired?: boolean;
+    }>("/activities/scorm/state", {
+      method: "POST",
+      body: JSON.stringify(data),
     }),
 
   advanceCheckpoint: (completedCheckpoint: number, nextCheckpoint: number, stateData?: any) =>

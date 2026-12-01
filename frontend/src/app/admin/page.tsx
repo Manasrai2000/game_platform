@@ -7,6 +7,7 @@ import {
   StudentListItem,
   ApiUser,
   ClassItem,
+  LanguageItem,
   AdminActivityItem,
   AdminPlanItem,
   AdminPromoCodeItem,
@@ -27,6 +28,7 @@ import { AdminReferralsTab } from "@/components/admin/AdminReferralsTab";
 import { AdminReferralProgramTab } from "@/components/admin/AdminReferralProgramTab";
 import { AdminHelpdeskTab } from "@/components/admin/AdminHelpdeskTab";
 import { AdminPaymentsTab } from "@/components/admin/AdminPaymentsTab";
+import { AdminActivityLinksModal } from "@/components/admin/AdminActivityLinksModal";
 import {
   Gamepad2,
   Search,
@@ -69,13 +71,15 @@ import {
   LifeBuoy,
   Crown,
   IndianRupee,
+  Globe,
+  Link2,
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [adminUser, setAdminUser] = useState<ApiUser | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "students" | "classes" | "activities" | "plans" | "payments" | "referrals" | "referralProgram" | "helpdesk"
+    "students" | "classes" | "languages" | "activities" | "plans" | "payments" | "referrals" | "referralProgram" | "helpdesk"
   >("students");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -155,6 +159,15 @@ export default function AdminDashboardPage() {
   const [classNameInput, setClassNameInput] = useState("");
   const [classOrderInput, setClassOrderInput] = useState(0);
 
+  // --- Languages state & CRUD modal ---
+  const [languagesList, setLanguagesList] = useState<LanguageItem[]>([]);
+  const [loadingLanguages, setLoadingLanguages] = useState(false);
+  const [showLanguageModal, setShowLanguageModal] = useState(false);
+  const [editingLanguage, setEditingLanguage] = useState<LanguageItem | null>(null);
+  const [langNameInput, setLangNameInput] = useState("");
+  const [langCodeInput, setLangCodeInput] = useState("");
+  const [langOrderInput, setLangOrderInput] = useState(0);
+
   // --- Activities state & pagination ---
   const [activitiesList, setActivitiesList] = useState<AdminActivityItem[]>([]);
   const [loadingActivities, setLoadingActivities] = useState(false);
@@ -162,11 +175,18 @@ export default function AdminDashboardPage() {
   const [activityLimit, setActivityLimit] = useState(10);
 
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showLinksModal, setShowLinksModal] = useState(false);
+  const [editingLinksActivity, setEditingLinksActivity] = useState<AdminActivityItem | null>(null);
   const [previewActivity, setPreviewActivity] = useState<AdminActivityItem | null>(null);
+  const [previewLangCode, setPreviewLangCode] = useState<string>("en");
+  const [previewMode, setPreviewMode] = useState<"demo" | "full">("demo");
   const [uploadClassId, setUploadClassId] = useState<number | "">("");
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadCheckpoints, setUploadCheckpoints] = useState(3);
   const [uploadDemoCheckpoints, setUploadDemoCheckpoints] = useState(1);
+  const [uploadLangName, setUploadLangName] = useState("English");
+  const [uploadLangCode, setUploadLangCode] = useState("en");
+  const [uploadTargetType, setUploadTargetType] = useState<"both" | "demo" | "full">("both");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -293,6 +313,7 @@ export default function AdminDashboardPage() {
       await Promise.all([
         fetchStudents("", 1, 10),
         fetchClasses(),
+        fetchLanguages(),
         fetchActivities(),
         fetchPlans(),
         fetchPromoCodes(),
@@ -415,6 +436,15 @@ export default function AdminDashboardPage() {
       setClassesList(res.data.classes);
     }
     setLoadingClasses(false);
+  }
+
+  async function fetchLanguages() {
+    setLoadingLanguages(true);
+    const res = await api.getAllLanguages();
+    if (res.success && res.data?.languages) {
+      setLanguagesList(res.data.languages);
+    }
+    setLoadingLanguages(false);
   }
 
   async function fetchActivities() {
@@ -686,6 +716,129 @@ export default function AdminDashboardPage() {
     }
   }
 
+  // --- Languages CRUD Handlers ---
+  function openCreateLanguageModal() {
+    setEditingLanguage(null);
+    setLangNameInput("");
+    setLangCodeInput("");
+    const nextOrder =
+      languagesList.length > 0 ? Math.max(...languagesList.map((l) => l.displayOrder)) + 1 : 1;
+    setLangOrderInput(nextOrder);
+    setShowLanguageModal(true);
+  }
+
+  function openEditLanguageModal(lang: LanguageItem) {
+    setEditingLanguage(lang);
+    setLangNameInput(lang.name);
+    setLangCodeInput(lang.code);
+    setLangOrderInput(lang.displayOrder);
+    setShowLanguageModal(true);
+  }
+
+  async function handleSaveLanguage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!langNameInput.trim() || !langCodeInput.trim()) return;
+
+    setSubmitting(true);
+    if (editingLanguage) {
+      const res = await api.updateLanguage(editingLanguage.id, {
+        name: langNameInput.trim(),
+        code: langCodeInput.trim().toLowerCase(),
+        displayOrder: Number(langOrderInput),
+      });
+      if (res.success) {
+        setActionMessage({
+          type: "success",
+          text: `Language "${langNameInput.trim()}" updated successfully!`,
+        });
+        setShowLanguageModal(false);
+        await fetchLanguages();
+      } else {
+        setActionMessage({
+          type: "error",
+          text: res.error?.message || "Failed to update language",
+        });
+      }
+    } else {
+      const res = await api.createLanguage({
+        name: langNameInput.trim(),
+        code: langCodeInput.trim().toLowerCase(),
+        displayOrder: Number(langOrderInput),
+        isActive: true,
+      });
+      if (res.success) {
+        setActionMessage({
+          type: "success",
+          text: `Language "${langNameInput.trim()}" added for dropdowns!`,
+        });
+        setShowLanguageModal(false);
+        await fetchLanguages();
+      } else {
+        setActionMessage({
+          type: "error",
+          text: res.error?.message || "Failed to create language",
+        });
+      }
+    }
+    setSubmitting(false);
+  }
+
+  async function handleToggleLanguageActive(lang: LanguageItem) {
+    const res = await api.updateLanguage(lang.id, { isActive: !lang.isActive });
+    if (res.success) {
+      setActionMessage({
+        type: "success",
+        text: `Language "${lang.name}" ${lang.isActive ? "hidden from" : "enabled in"} dropdowns`,
+      });
+      await fetchLanguages();
+    }
+  }
+
+  async function handleDeleteLanguage(lang: LanguageItem) {
+    if (!confirm(`Are you sure you want to delete language "${lang.name}" (${lang.code})?`)) return;
+    const res = await api.deleteLanguage(lang.id);
+    if (res.success) {
+      setActionMessage({
+        type: "success",
+        text: `Language "${lang.name}" deleted`,
+      });
+      await fetchLanguages();
+    } else {
+      setActionMessage({
+        type: "error",
+        text: res.error?.message || "Failed to delete language",
+      });
+    }
+  }
+
+  async function handleMoveLanguageOrder(index: number, direction: "up" | "down") {
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= languagesList.length) return;
+
+    const updated = [...languagesList];
+    const temp = updated[index];
+    updated[index] = updated[targetIndex];
+    updated[targetIndex] = temp;
+
+    const items = updated.map((l, idx) => ({
+      id: l.id,
+      displayOrder: idx + 1,
+    }));
+
+    setLanguagesList(
+      updated.map((l, idx) => ({
+        ...l,
+        displayOrder: idx + 1,
+      }))
+    );
+
+    const res = await api.reorderLanguages(items);
+    if (!res.success) {
+      setActionMessage({ type: "error", text: "Failed to save language order" });
+      await fetchLanguages();
+    }
+  }
+
   // --- Activities CRUD Handlers ---
 
   function openUploadActivityModal() {
@@ -693,8 +846,47 @@ export default function AdminDashboardPage() {
     setUploadTitle("");
     setUploadCheckpoints(3);
     setUploadDemoCheckpoints(1);
+    setUploadLangName("English");
+    setUploadLangCode("en");
+    setUploadTargetType("both");
     setUploadFile(null);
     setShowUploadModal(true);
+  }
+
+  function openCreateActivityLinksModal() {
+    setEditingLinksActivity(null);
+    setShowLinksModal(true);
+  }
+
+  function openEditActivityLinksModal(act: AdminActivityItem) {
+    setEditingLinksActivity(act);
+    setShowLinksModal(true);
+  }
+
+  function openPreviewActivityModal(act: AdminActivityItem) {
+    const langs = act.languages || [];
+    const defLang = langs.find((l) => l.isDefault) || langs[0];
+    setPreviewActivity(act);
+    setPreviewLangCode(defLang?.languageCode || "en");
+    setPreviewMode(defLang?.demoUrl ? "demo" : "full");
+  }
+
+  function resolveAdminPreviewUrl(act: AdminActivityItem): string {
+    const langs = act.languages || [];
+    const activeLang = langs.find((l) => l.languageCode === previewLangCode) || langs[0];
+    let rawUrl =
+      previewMode === "demo"
+        ? activeLang?.demoUrl || activeLang?.fullUrl || ""
+        : activeLang?.fullUrl || activeLang?.demoUrl || "";
+
+    if (!rawUrl && act.storagePath && act.entryFile) {
+      rawUrl = `/activities-storage/${act.storagePath}/${act.entryFile}`;
+    }
+    if (!rawUrl) return "about:blank";
+    const base = rawUrl.startsWith("http") ? rawUrl : `${BACKEND_BASE_URL}${rawUrl}`;
+    const sep = base.includes("?") ? "&" : "?";
+    const isSubParam = previewMode === "full" ? "&isSubscribed=1" : "";
+    return `${base}${sep}checkpoint=1&maxCompleted=0&demoLimit=${act.demoCheckpointsCount ?? 1}&lang=${encodeURIComponent(activeLang?.languageCode || "en")}${isSubParam}`;
   }
 
   function openEditActivityConfigModal(act: AdminActivityItem) {
@@ -744,6 +936,9 @@ export default function AdminDashboardPage() {
     formData.append("title", uploadTitle.trim() || `Class Activity Journey`);
     formData.append("totalCheckpoints", String(uploadCheckpoints));
     formData.append("demoCheckpointsCount", String(uploadDemoCheckpoints));
+    formData.append("languageName", uploadLangName.trim() || "English");
+    formData.append("languageCode", uploadLangCode.trim().toLowerCase() || "en");
+    formData.append("targetType", uploadTargetType);
 
     const res = await api.uploadActivityPackage(formData);
     setUploading(false);
@@ -923,6 +1118,33 @@ export default function AdminDashboardPage() {
                     }`}
                   >
                     {classesList.length}
+                  </span>
+                </button>
+
+                {/* TAB: LANGUAGES & DROPDOWN ORDER */}
+                <button
+                  onClick={() => {
+                    setActiveTab("languages");
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === "languages"
+                      ? "bg-indigo-50 text-indigo-700 border border-indigo-100 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Globe className={`w-4 h-4 ${activeTab === "languages" ? "text-indigo-600" : "text-slate-400"}`} />
+                    <span>Languages &amp; Order</span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      activeTab === "languages"
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {languagesList.length}
                   </span>
                 </button>
 
@@ -1135,6 +1357,8 @@ export default function AdminDashboardPage() {
                   ? "Students & Device Controls"
                   : activeTab === "classes"
                   ? "Classes & Dropdown Order"
+                  : activeTab === "languages"
+                  ? "Languages & Dropdown Order"
                   : activeTab === "activities"
                   ? "Class Game Packages & Demo Limits"
                   : activeTab === "plans"
@@ -1949,26 +2173,159 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
+          {/* TAB: LANGUAGES CRUD & ORDER MANAGEMENT */}
+          {activeTab === "languages" && (
+            <div>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+                <div>
+                  <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                    Languages &amp; Dynamic Dropdowns
+                  </h1>
+                  <p className="text-slate-500 text-xs mt-1">
+                    Manage languages used across Student Registration, Student Panel switcher, Activity Links, and SCORM <code>lang</code> variable.
+                  </p>
+                </div>
+
+                <button
+                  onClick={openCreateLanguageModal}
+                  className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add New Language</span>
+                </button>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] border-b border-slate-200">
+                      <tr>
+                        <th className="py-3.5 px-4 w-28 font-semibold">Order</th>
+                        <th className="py-3.5 px-4 font-semibold">Language Name</th>
+                        <th className="py-3.5 px-4 font-semibold">SCORM / URL Code</th>
+                        <th className="py-3.5 px-4 font-semibold">Dropdown Status</th>
+                        <th className="py-3.5 px-4 text-right font-semibold">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {languagesList.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-slate-500">
+                            {loadingLanguages
+                              ? "Loading languages..."
+                              : "No languages defined yet. Click 'Add New Language' above."}
+                          </td>
+                        </tr>
+                      ) : (
+                        languagesList.map((lang, idx) => (
+                          <tr key={lang.id} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-slate-700 font-semibold w-6">
+                                  #{lang.displayOrder}
+                                </span>
+                                <div className="flex flex-col">
+                                  <button
+                                    onClick={() => handleMoveLanguageOrder(idx, "up")}
+                                    disabled={idx === 0}
+                                    className="text-slate-400 hover:text-slate-900 disabled:opacity-20 p-0.5 cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move Up"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleMoveLanguageOrder(idx, "down")}
+                                    disabled={idx === languagesList.length - 1}
+                                    className="text-slate-400 hover:text-slate-900 disabled:opacity-20 p-0.5 cursor-pointer disabled:cursor-not-allowed"
+                                    title="Move Down"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4 font-semibold text-slate-900 text-sm">
+                              {lang.name}
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-xs font-semibold text-indigo-700">
+                                {lang.code}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <button
+                                onClick={() => handleToggleLanguageActive(lang)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                                  lang.isActive
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : "bg-slate-100 text-slate-500 border border-slate-200"
+                                }`}
+                              >
+                                {lang.isActive ? "Active in Dropdowns" : "Hidden"}
+                              </button>
+                            </td>
+
+                            <td className="py-3 px-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  onClick={() => openEditLanguageModal(lang)}
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-200 cursor-pointer transition-colors"
+                                  title="Edit Language"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5 text-indigo-600" />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteLanguage(lang)}
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer transition-colors"
+                                  title="Delete Language"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* TAB 3: GAME ACTIVITIES (STAGE 2) */}
           {activeTab === "activities" && (
             <div>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
                 <div>
                   <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                    Class Game Journeys &amp; Packages
+                    Class Game Journeys &amp; Language Links
                   </h1>
                   <p className="text-slate-500 text-xs mt-1">
-                    Manage the all-in-one interactive game journey for each class. Students resume automatically from their last completed checkpoint.
+                    Configure separate Demo &amp; Full Version links across multiple languages for each class (or upload optional ZIP fallback packages).
                   </p>
                 </div>
 
-                <button
-                  onClick={openUploadActivityModal}
-                  className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>Upload Journey Package (.zip)</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={openCreateActivityLinksModal}
+                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                  >
+                    <Link2 className="w-4 h-4" />
+                    <span>+ Add / Manage Activity Links</span>
+                  </button>
+
+                  <button
+                    onClick={openUploadActivityModal}
+                    className="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 text-slate-500" />
+                    <span>Upload ZIP Fallback</span>
+                  </button>
+                </div>
               </div>
 
               {/* Activities Paginated Table */}
@@ -1978,9 +2335,9 @@ export default function AdminDashboardPage() {
                     <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] border-b border-slate-200">
                       <tr>
                         <th className="py-3.5 px-4 font-semibold">Assigned Class</th>
-                        <th className="py-3.5 px-4 font-semibold">Journey Package Title</th>
+                        <th className="py-3.5 px-4 font-semibold">Activity Title &amp; Languages (Demo / Full)</th>
                         <th className="py-3.5 px-4 font-semibold">Checkpoints / Stages</th>
-                        <th className="py-3.5 px-4 font-semibold">Version &amp; Entry</th>
+                        <th className="py-3.5 px-4 font-semibold">Version &amp; Mode</th>
                         <th className="py-3.5 px-4 text-right font-semibold">Actions</th>
                       </tr>
                     </thead>
@@ -1997,7 +2354,7 @@ export default function AdminDashboardPage() {
                       ) : activitiesList.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-10 text-center text-slate-500">
-                            No game packages uploaded yet. Click &apos;Upload Journey Package&apos; above.
+                            No activities configured yet. Click &apos;+ Add / Manage Activity Links&apos; above.
                           </td>
                         </tr>
                       ) : (
@@ -2011,11 +2368,34 @@ export default function AdminDashboardPage() {
                               </div>
                             </td>
 
-                            {/* Title */}
+                            {/* Title & Language Links */}
                             <td className="py-4 px-4 font-medium text-slate-900">
-                              <div>{act.title}</div>
-                              <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                                storage/{act.storagePath}
+                              <div className="font-semibold text-slate-900">{act.title}</div>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                {act.languages && act.languages.length > 0 ? (
+                                  act.languages.map((lang) => (
+                                    <span
+                                      key={lang.languageCode}
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold border ${
+                                        lang.isDefault
+                                          ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                          : "bg-slate-50 text-slate-700 border-slate-200"
+                                      }`}
+                                      title={`Demo: ${lang.demoUrl || "None"} | Full: ${lang.fullUrl || "None"}`}
+                                    >
+                                      <Globe className="w-2.5 h-2.5" />
+                                      <span>{lang.languageName}</span>
+                                      <span className={lang.demoUrl ? "text-sky-600" : "text-slate-300"}>
+                                        {lang.demoUrl ? "Demo✓" : "Demo—"}
+                                      </span>
+                                      <span className={lang.fullUrl ? "text-emerald-600" : "text-slate-300"}>
+                                        {lang.fullUrl ? "Full✓" : "Full—"}
+                                      </span>
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-[11px] text-slate-400 italic">No links configured</span>
+                                )}
                               </div>
                             </td>
 
@@ -2037,24 +2417,34 @@ export default function AdminDashboardPage() {
                             {/* Version */}
                             <td className="py-4 px-4 text-slate-600 font-mono text-[11px]">
                               <span className="font-bold text-slate-800">v{act.version}</span>
-                              <span className="text-slate-400"> ({act.entryFile})</span>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                {act.storagePath ? `ZIP + Links` : "Hosted URL Links"}
+                              </div>
                             </td>
 
                             {/* Actions */}
                             <td className="py-4 px-4 text-right">
                               <div className="flex items-center justify-end gap-2">
                                 <button
+                                  onClick={() => openEditActivityLinksModal(act)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 cursor-pointer text-xs font-semibold transition-colors"
+                                  title="Add or Edit Languages, Demo Links & Full Links"
+                                >
+                                  <Globe className="w-3.5 h-3.5" />
+                                  <span>Links &amp; Langs</span>
+                                </button>
+                                <button
                                   onClick={() => openEditActivityConfigModal(act)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer text-xs font-semibold transition-colors"
                                   title="Configure Demo vs Premium Stages"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
-                                  <span>Demo Config</span>
+                                  <span>Config</span>
                                 </button>
                                 <button
-                                  onClick={() => setPreviewActivity(act)}
+                                  onClick={() => openPreviewActivityModal(act)}
                                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer text-xs font-semibold transition-colors"
-                                  title="Test & Preview in Sandbox"
+                                  title="Test & Preview Demo or Full Link"
                                 >
                                   <Play className="w-3.5 h-3.5" />
                                   <span>Preview</span>
@@ -2347,6 +2737,41 @@ export default function AdminDashboardPage() {
                 Remaining <strong>{Math.max(0, uploadCheckpoints - uploadDemoCheckpoints)}</strong> stages will require paid subscription.
               </p>
 
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Language Name</label>
+                  <input
+                    type="text"
+                    value={uploadLangName}
+                    onChange={(e) => setUploadLangName(e.target.value)}
+                    placeholder="English"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs focus:outline-none focus:border-indigo-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Lang Code</label>
+                  <input
+                    type="text"
+                    value={uploadLangCode}
+                    onChange={(e) => setUploadLangCode(e.target.value)}
+                    placeholder="en"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono text-xs focus:outline-none focus:border-indigo-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Assign To</label>
+                  <select
+                    value={uploadTargetType}
+                    onChange={(e) => setUploadTargetType(e.target.value as "both" | "demo" | "full")}
+                    className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs focus:outline-none focus:border-indigo-600"
+                  >
+                    <option value="both">Demo + Full</option>
+                    <option value="demo">Demo Only</option>
+                    <option value="full">Full Only</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">ZIP Package File</label>
                 <input
@@ -2390,11 +2815,24 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {/* Admin Activity Links & Languages Modal */}
+      <AdminActivityLinksModal
+        isOpen={showLinksModal}
+        editingActivity={editingLinksActivity}
+        classesList={classesList}
+        languagesList={languagesList}
+        onClose={() => setShowLinksModal(false)}
+        onSaved={async (msg) => {
+          setActionMessage({ type: "success", text: msg });
+          await fetchActivities();
+        }}
+      />
+
       {/* Admin Game Preview Sandbox Modal */}
       {previewActivity && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 sm:p-6">
           <div className="bg-white border border-slate-200 rounded-3xl max-w-5xl w-full h-[85vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="p-4 px-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div className="p-4 px-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 bg-indigo-100 text-indigo-700 rounded-lg">
                   <Gamepad2 className="w-4 h-4" />
@@ -2402,23 +2840,66 @@ export default function AdminDashboardPage() {
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">{previewActivity.title}</h3>
                   <p className="text-[10px] text-slate-500">
-                    Testing preview for {previewActivity.className} (Sandbox Mode)
+                    Previewing {previewActivity.className} ({previewMode.toUpperCase()} Version)
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => setPreviewActivity(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+
+              <div className="flex items-center gap-2">
+                {previewActivity.languages && previewActivity.languages.length > 0 && (
+                  <select
+                    value={previewLangCode}
+                    onChange={(e) => setPreviewLangCode(e.target.value)}
+                    className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    {previewActivity.languages.map((l) => (
+                      <option key={l.languageCode} value={l.languageCode}>
+                        {l.languageName}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="inline-flex rounded-lg bg-slate-200 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("demo")}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                      previewMode === "demo"
+                        ? "bg-white text-sky-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Demo Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("full")}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                      previewMode === "full"
+                        ? "bg-white text-emerald-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Full Link
+                  </button>
+                </div>
+
+                <button
+                  onClick={() => setPreviewActivity(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div className="flex-1 bg-slate-100 p-2">
               <iframe
-                src={`${BACKEND_BASE_URL}/activities-storage/${previewActivity.storagePath}/${previewActivity.entryFile}?checkpoint=1&maxCompleted=0`}
+                key={`${previewActivity.id}-${previewLangCode}-${previewMode}`}
+                src={resolveAdminPreviewUrl(previewActivity)}
                 className="w-full h-full border-0 rounded-2xl bg-white shadow-inner"
-                sandbox="allow-scripts allow-forms allow-same-origin"
+                sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
                 title={previewActivity.title}
               />
             </div>
@@ -2427,6 +2908,76 @@ export default function AdminDashboardPage() {
       )}
 
       {/* Class Create / Edit Modal */}
+      {showLanguageModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-slate-900 mb-2">
+              {editingLanguage ? "Edit Language" : "Add New Language"}
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Active languages automatically appear in Student Registration, Student Dashboard switcher, and SCORM activity variables.
+            </p>
+
+            <form onSubmit={handleSaveLanguage} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Language Name</label>
+                <input
+                  type="text"
+                  required
+                  value={langNameInput}
+                  onChange={(e) => setLangNameInput(e.target.value)}
+                  placeholder="e.g. Marathi, Tamil, Gujarati"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Language Code (sent as <code>lang</code> variable)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={langCodeInput}
+                  onChange={(e) => setLangCodeInput(e.target.value)}
+                  placeholder="e.g. mr, ta, gu, en, hi"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono text-xs focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Display Order (Rank)</label>
+                <input
+                  type="number"
+                  required
+                  value={langOrderInput}
+                  onChange={(e) => setLangOrderInput(Number(e.target.value))}
+                  placeholder="1, 2, 3..."
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono text-xs focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowLanguageModal(false)}
+                  className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs transition-colors cursor-pointer border border-slate-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
+                >
+                  {submitting ? "Saving..." : "Save Language"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {showClassModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
           <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-2xl">

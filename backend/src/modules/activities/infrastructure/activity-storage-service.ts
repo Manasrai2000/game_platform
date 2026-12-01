@@ -24,9 +24,12 @@ export class ActivityStorageService {
    */
   async extractPackage(
     buffer: Buffer,
-    classId: number
+    classId: number,
+    subFolder?: string
   ): Promise<ExtractedPackageInfo> {
-    const destinationDir = path.join(this.baseStorageDir, `class_${classId}`);
+    const safeSub = subFolder ? subFolder.replace(/[^a-zA-Z0-9_-]/g, "") : "";
+    const relativeDir = safeSub ? path.join(`class_${classId}`, safeSub) : `class_${classId}`;
+    const destinationDir = path.join(this.baseStorageDir, relativeDir);
 
     // Clean existing directory if it exists
     if (fs.existsSync(destinationDir)) {
@@ -91,7 +94,7 @@ export class ActivityStorageService {
     }
 
     return {
-      storagePath: `class_${classId}`,
+      storagePath: relativeDir.split(path.sep).join("/"),
       entryFile,
       totalCheckpoints: 3, // default checkpoints
     };

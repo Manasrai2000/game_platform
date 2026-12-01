@@ -24,6 +24,7 @@ export interface AuthSuccessResult {
     schoolName: string;
     city: string;
     state: string;
+    preferredLanguage: string;
   };
   rawSessionToken: string;
   rawDeviceToken: string | null;
@@ -124,6 +125,7 @@ export class AuthUseCases {
       schoolName: input.schoolName,
       city: input.city,
       state: input.state,
+      preferredLanguage: input.preferredLanguage,
       passwordHash,
       rawPassword: input.password,
       role: "STUDENT",
@@ -170,6 +172,7 @@ export class AuthUseCases {
         schoolName: user.school_name,
         city: user.city,
         state: user.state,
+        preferredLanguage: user.preferred_language || "en",
       },
       rawSessionToken,
       rawDeviceToken: deviceResult?.rawDeviceToken || null,
@@ -243,6 +246,7 @@ export class AuthUseCases {
         schoolName: user.school_name,
         city: user.city,
         state: user.state,
+        preferredLanguage: user.preferred_language || "en",
       },
       rawSessionToken,
       rawDeviceToken: deviceResult?.rawDeviceToken || null,
@@ -301,6 +305,7 @@ export class AuthUseCases {
       schoolName: input.schoolName,
       city: input.city,
       state: input.state,
+      preferredLanguage: input.preferredLanguage,
       passwordHash,
       rawPassword: input.password,
     });
@@ -315,6 +320,7 @@ export class AuthUseCases {
       schoolName: updated.school_name,
       city: updated.city,
       state: updated.state,
+      preferredLanguage: updated.preferred_language || "en",
     };
   }
 }

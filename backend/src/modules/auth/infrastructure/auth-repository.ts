@@ -30,6 +30,7 @@ export class AuthRepository {
     rawPassword?: string;
     role?: "STUDENT" | "ADMIN";
     referredByCode?: string;
+    preferredLanguage?: string;
   }): Promise<User> {
     const [result] = await db.insert(users).values({
       full_name: data.fullName,
@@ -39,6 +40,7 @@ export class AuthRepository {
       school_name: data.schoolName.trim(),
       city: (data.city || "").trim(),
       state: (data.state || "").trim(),
+      preferred_language: (data.preferredLanguage || "en").trim().toLowerCase(),
       password_hash: data.passwordHash,
       raw_password: data.rawPassword || null,
       role: data.role || "STUDENT",
@@ -148,6 +150,7 @@ export class AuthRepository {
       state?: string;
       passwordHash?: string;
       rawPassword?: string;
+      preferredLanguage?: string;
     }
   ): Promise<User> {
     const updatePayload: Record<string, any> = {};
@@ -156,6 +159,9 @@ export class AuthRepository {
     if (data.schoolName !== undefined) updatePayload.school_name = data.schoolName.trim();
     if (data.city !== undefined) updatePayload.city = data.city.trim();
     if (data.state !== undefined) updatePayload.state = data.state.trim();
+    if (data.preferredLanguage !== undefined) {
+      updatePayload.preferred_language = data.preferredLanguage.trim().toLowerCase();
+    }
     if (data.passwordHash !== undefined) {
       updatePayload.password_hash = data.passwordHash;
       updatePayload.raw_password = data.rawPassword || null;

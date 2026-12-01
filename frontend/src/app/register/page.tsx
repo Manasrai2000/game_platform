@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { api, ClassItem } from "@/lib/api";
+import { api, ClassItem, LanguageItem } from "@/lib/api";
 import { getDeviceLabel, getOrCreateDevicePublicKey } from "@/lib/device-binding";
 import {
   User,
@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Gift,
   Sparkles,
+  Globe,
 } from "lucide-react";
 
 export default function RegisterPage() {
@@ -35,6 +36,7 @@ export default function RegisterPage() {
     schoolName: "",
     city: "",
     state: "",
+    preferredLanguage: "",
     email: "",
     password: "",
     confirmPassword: "",
@@ -42,6 +44,8 @@ export default function RegisterPage() {
 
   const [classesList, setClassesList] = useState<ClassItem[]>([]);
   const [loadingClasses, setLoadingClasses] = useState(true);
+  const [languagesList, setLanguagesList] = useState<LanguageItem[]>([]);
+  const [loadingLanguages, setLoadingLanguages] = useState(true);
   const [loading, setLoading] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -78,19 +82,33 @@ export default function RegisterPage() {
   }, []);
 
   useEffect(() => {
-    async function loadClasses() {
+    async function loadDropdowns() {
       try {
-        const res = await api.getActiveClasses();
-        if (res.success && res.data?.classes) {
-          setClassesList(res.data.classes);
+        const [clsRes, langRes] = await Promise.all([
+          api.getActiveClasses(),
+          api.getActiveLanguages(),
+        ]);
+        if (clsRes.success && clsRes.data?.classes) {
+          setClassesList(clsRes.data.classes);
+        }
+        if (langRes.success && langRes.data?.languages) {
+          setLanguagesList(langRes.data.languages);
+          const firstLang = langRes.data.languages[0];
+          if (firstLang) {
+            setFormData((prev) => ({
+              ...prev,
+              preferredLanguage: prev.preferredLanguage || firstLang.code,
+            }));
+          }
         }
       } catch (err) {
-        console.error("Failed to load classes:", err);
+        console.error("Failed to load registration dropdowns:", err);
       } finally {
         setLoadingClasses(false);
+        setLoadingLanguages(false);
       }
     }
-    loadClasses();
+    loadDropdowns();
   }, []);
 
   // Timer for OTP countdown
@@ -202,6 +220,7 @@ export default function RegisterPage() {
         schoolName: formData.schoolName,
         city: formData.city,
         state: formData.state,
+        preferredLanguage: formData.preferredLanguage || languagesList[0]?.code || "en",
         email: formData.email,
         password: formData.password,
         otp: otpCode.trim(),
@@ -358,6 +377,36 @@ export default function RegisterPage() {
                 placeholder="Delhi Public School"
                 className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 transition-all"
               />
+            </div>
+          </div>
+
+          {/* Default Language Dropdown */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Default Activity Language
+            </label>
+            <div className="relative">
+              <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                name="preferredLanguage"
+                required
+                value={formData.preferredLanguage}
+                onChange={handleChange}
+                disabled={loadingLanguages}
+                className={`w-full pl-10 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer ${
+                  formData.preferredLanguage ? "text-slate-900" : "text-slate-400"
+                }`}
+              >
+                <option value="" disabled className="text-slate-400">
+                  {loadingLanguages ? "Loading languages..." : "-- Select Default Language --"}
+                </option>
+                {languagesList.map((lang) => (
+                  <option key={lang.id} value={lang.code} className="text-slate-900">
+                    {lang.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 

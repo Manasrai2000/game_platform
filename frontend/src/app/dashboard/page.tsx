@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   api,
   ApiUser,
+  LanguageItem,
   StudentJourneyResponse,
   ReferralStatsResponse,
   BACKEND_BASE_URL,
@@ -37,7 +38,40 @@ import {
   Copy,
   IndianRupee,
   LifeBuoy,
+  Globe,
 } from "lucide-react";
+
+function buildActivityIframeUrl(
+  rawPlayUrl: string | null | undefined,
+  params: {
+    checkpoint: number;
+    demoLimit: number;
+    isSubscribed: boolean;
+    lang?: string | null;
+  }
+): string | null {
+  if (!rawPlayUrl) return null;
+  const base = rawPlayUrl.startsWith("http://") || rawPlayUrl.startsWith("https://")
+    ? rawPlayUrl
+    : `${BACKEND_BASE_URL}${rawPlayUrl}`;
+  const sep = base.includes("?") ? "&" : "?";
+  const qs = new URLSearchParams({
+    isSubscribed: params.isSubscribed ? "1" : "0",
+    checkpoint: String(params.checkpoint),
+    demoLimit: String(params.demoLimit),
+  });
+  if (params.lang) qs.set("lang", params.lang);
+  return `${base}${sep}${qs.toString()}`;
+}
+
+function getSafeOrigin(url: string | null): string | null {
+  if (!url || typeof window === "undefined") return null;
+  try {
+    return new URL(url, window.location.origin).origin;
+  } catch {
+    return null;
+  }
+}
 
 export default function StudentDashboardPage() {
   const router = useRouter();
@@ -53,6 +87,10 @@ export default function StudentDashboardPage() {
   const [referralStats, setReferralStats] = useState<ReferralStatsResponse | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [selectedLangCode, setSelectedLangCode] = useState<string>("");
+  const [platformLanguages, setPlatformLanguages] = useState<LanguageItem[]>([]);
+  const [switchingLang, setSwitchingLang] = useState(false);
+  const activeOriginRef = useRef<string | null>(null);
 
   // Profile Update Modal State
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -66,12 +104,17 @@ export default function StudentDashboardPage() {
     state: "",
   });
 
-  const loadJourney = useCallback(async () => {
+  const loadJourney = useCallback(async (langOverride?: string) => {
     setLoadingJourney(true);
     try {
-      const res = await api.getMyJourney();
+      const res = await api.getMyJourney(langOverride);
       if (res.success && res.data) {
         setJourneyData(res.data);
+        const activeCode =
+          res.data.activity?.selectedLanguage?.languageCode ||
+          res.data.progress?.preferredLanguage ||
+          "";
+        if (activeCode) setSelectedLangCode(activeCode);
       }
     } catch (err) {
       console.error("Failed to load journey:", err);
@@ -92,8 +135,16 @@ export default function StudentDashboardPage() {
         return;
       }
       setUser(res.data.user);
+      if (res.data.user.preferredLanguage) {
+        setSelectedLangCode(res.data.user.preferredLanguage);
+      }
       setLoading(false);
-      loadJourney();
+      loadJourney(res.data.user.preferredLanguage);
+      api.getActiveLanguages().then((r) => {
+        if (r.success && r.data?.languages) {
+          setPlatformLanguages(r.data.languages);
+        }
+      });
       api.getMyReferralStats().then((r) => {
         if (r.success && r.data) setReferralStats(r.data);
       });
@@ -105,8 +156,11 @@ export default function StudentDashboardPage() {
   useEffect(() => {
     let advancing = false;
     async function handleMessage(event: MessageEvent) {
-      // Security: Only accept messages from our backend origin or same origin
+      // Security: Accept messages from our backend, same origin, or active external activity origin
       const allowedOrigins = [BACKEND_BASE_URL, window.location.origin];
+      if (activeOriginRef.current && !allowedOrigins.includes(activeOriginRef.current)) {
+        allowedOrigins.push(activeOriginRef.current);
+      }
       if (!allowedOrigins.includes(event.origin)) {
         return;
       }
@@ -165,12 +219,189 @@ export default function StudentDashboardPage() {
         } finally {
           advancing = false;
         }
+      } else if (event.data && event.data.type === "EDUCATION_GAME_SAVE_STATE") {
+        // SCORM / WebObject save state (lastVisitedUrl, lessonLocation, suspendData, optional checkpoint)
+        try {
+          const res = await api.saveScormState({
+            lastVisitedUrl: event.data.lastVisitedUrl,
+            lessonLocation: event.data.lessonLocation,
+            suspendData: event.data.suspendData,
+            preferredLanguage: event.data.preferredLanguage,
+            score: event.data.score,
+            completedCheckpoint: event.data.completedCheckpoint,
+            nextCheckpoint: event.data.nextCheckpoint,
+            stateData: event.data.stateData,
+          });
+          if (res.success && res.data?.progress) {
+            const updatedProg = res.data.progress;
+            const subReq = !!res.data.subscriptionRequired;
+            setJourneyData((prev) => {
+              if (!prev || !prev.progress) return prev;
+              return {
+                ...prev,
+                progress: {
+                  ...prev.progress,
+                  currentCheckpoint: updatedProg.currentCheckpoint,
+                  maxCompletedCheckpoint: updatedProg.maxCompletedCheckpoint,
+                  isCompleted: updatedProg.isCompleted,
+                  lastVisitedUrl: updatedProg.lastVisitedUrl,
+                  lessonLocation: updatedProg.lessonLocation,
+                  suspendData: updatedProg.suspendData,
+                  journeyState: updatedProg.journeyState,
+                },
+                monetization: prev.monetization
+                  ? {
+                      ...prev.monetization,
+                      isDemoCompleted: !!res.data?.demoCompleted,
+                      subscriptionRequired: subReq,
+                    }
+                  : prev.monetization,
+              };
+            });
+            if (subReq) {
+              setToastMessage("🌟 Demo Activity Completed! Unlocking Subscription Plans...");
+              setTimeout(() => {
+                setToastMessage(null);
+                setIsPlayingGame(false);
+                setShowPaywall(true);
+              }, 1400);
+            }
+          }
+        } catch (err) {
+          console.error("Failed to save SCORM state:", err);
+        }
+      } else if (event.data && event.data.type === "EDUCATION_GAME_GET_STATE") {
+        const sourceWin = event.source as Window | null;
+        if (sourceWin) {
+          sourceWin.postMessage(
+            {
+              type: "EDUCATION_GAME_STATE_RESPONSE",
+              data: {
+                isSubscribed: Boolean(journeyData?.monetization?.hasActiveSubscription),
+                lang:
+                  selectedLangCode ||
+                  user?.preferredLanguage ||
+                  journeyData?.activity?.selectedLanguage?.languageCode ||
+                  "en",
+                languageName:
+                  journeyData?.activity?.selectedLanguage?.languageName ||
+                  platformLanguages.find(
+                    (l) =>
+                      l.code ===
+                      (selectedLangCode ||
+                        user?.preferredLanguage ||
+                        journeyData?.activity?.selectedLanguage?.languageCode ||
+                        "en")
+                  )?.name ||
+                  "English",
+                availableLanguages: (journeyData?.activity?.languages || []).map((l) => ({
+                  code: l.languageCode,
+                  name: l.languageName,
+                })),
+                demoLimit: journeyData?.activity?.demoCheckpoints ?? 1,
+                totalCheckpoints: journeyData?.activity?.totalCheckpoints || 3,
+                currentCheckpoint: journeyData?.progress?.currentCheckpoint || 1,
+                maxCompletedCheckpoint: journeyData?.progress?.maxCompletedCheckpoint || 0,
+                lastVisitedUrl: journeyData?.progress?.lastVisitedUrl || null,
+                lessonLocation: journeyData?.progress?.lessonLocation || null,
+                suspendData: journeyData?.progress?.suspendData || null,
+                journeyState: journeyData?.progress?.journeyState || null,
+                apiBase: `${BACKEND_BASE_URL}/api/v1`,
+                activityToken: journeyData?.activityToken || null,
+              },
+            },
+            event.origin === "null" ? "*" : event.origin
+          );
+        }
       }
     }
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, []);
+  }, [journeyData, selectedLangCode]);
+
+  // =========================================================================
+  // SCORM 1.2 & 2004 ADAPTER (Same-origin Articulate Storyline Auto-Sync)
+  // =========================================================================
+  useEffect(() => {
+    if (!isPlayingGame || !journeyData?.hasPackage) return;
+
+    const cmiCache: Record<string, string> = {
+      "cmi.core.student_id": String(user?.id || ""),
+      "cmi.core.student_name": user?.fullName || "Student",
+      "cmi.core.lesson_location":
+        journeyData.progress?.lessonLocation || journeyData.progress?.lastVisitedUrl || "",
+      "cmi.suspend_data": journeyData.progress?.suspendData || "",
+      "cmi.core.lesson_status": journeyData.progress?.isCompleted ? "completed" : "incomplete",
+      "cmi.comments_from_lms": JSON.stringify({
+        isSubscribed: Boolean(journeyData.monetization?.hasActiveSubscription),
+        lang: journeyData.activity?.selectedLanguage?.languageCode || "en",
+        demoLimit: journeyData.activity?.demoCheckpoints ?? 1,
+        checkpoint: journeyData.progress?.currentCheckpoint || 1,
+        lastVisitedUrl: journeyData.progress?.lastVisitedUrl || null,
+      }),
+    };
+
+    const commitToServer = () => {
+      const lessonStatus = cmiCache["cmi.core.lesson_status"] || cmiCache["cmi.completion_status"];
+      const completed =
+        lessonStatus === "completed" || lessonStatus === "passed"
+          ? journeyData.progress?.currentCheckpoint || 1
+          : undefined;
+      api.saveScormState({
+        lessonLocation: cmiCache["cmi.core.lesson_location"] || cmiCache["cmi.location"] || null,
+        lastVisitedUrl: cmiCache["cmi.core.lesson_location"] || cmiCache["cmi.location"] || null,
+        suspendData: cmiCache["cmi.suspend_data"] || null,
+        ...(completed ? { completedCheckpoint: completed, nextCheckpoint: completed + 1 } : {}),
+      });
+    };
+
+    const win = window as unknown as Record<string, any>;
+    win.API = {
+      LMSInitialize: () => "true",
+      LMSFinish: () => {
+        commitToServer();
+        return "true";
+      },
+      LMSGetValue: (k: string) => cmiCache[k] ?? "",
+      LMSSetValue: (k: string, v: string) => {
+        cmiCache[k] = String(v ?? "");
+        return "true";
+      },
+      LMSCommit: () => {
+        commitToServer();
+        return "true";
+      },
+      LMSGetLastError: () => "0",
+      LMSGetErrorString: () => "No error",
+      LMSGetDiagnostic: () => "",
+    };
+
+    win.API_1484_11 = {
+      Initialize: () => "true",
+      Terminate: () => {
+        commitToServer();
+        return "true";
+      },
+      GetValue: (k: string) => cmiCache[k] ?? "",
+      SetValue: (k: string, v: string) => {
+        cmiCache[k] = String(v ?? "");
+        return "true";
+      },
+      Commit: () => {
+        commitToServer();
+        return "true";
+      },
+      GetLastError: () => "0",
+      GetErrorString: () => "No error",
+      GetDiagnostic: () => "",
+    };
+
+    return () => {
+      delete win.API;
+      delete win.API_1484_11;
+    };
+  }, [isPlayingGame, journeyData, user]);
 
   // =========================================================================
   // BROWSER RESTRICTION ENGINE (Point 3: Lock browser back & navigation controls)
@@ -308,11 +539,57 @@ export default function StudentDashboardPage() {
   const currentCp = journeyData?.progress?.currentCheckpoint || 1;
   const maxCp = journeyData?.progress?.maxCompletedCheckpoint || 0;
   const totalCp = journeyData?.activity?.totalCheckpoints || 3;
-  const demoCp = journeyData?.activity?.demoCheckpoints || 1;
+  const demoCp = journeyData?.activity?.demoCheckpoints ?? 1;
   const hasActiveSubscription = journeyData?.monetization?.hasActiveSubscription ?? false;
   const isDemoCompleted = journeyData?.monetization?.isDemoCompleted ?? (maxCp >= demoCp);
   const subscriptionRequired =
     journeyData?.monetization?.subscriptionRequired ?? (!hasActiveSubscription && isDemoCompleted);
+
+  const availableLanguages =
+    journeyData?.activity?.languages && journeyData.activity.languages.length > 0
+      ? journeyData.activity.languages
+      : platformLanguages.map((l, idx) => ({
+          languageCode: l.code,
+          languageName: l.name,
+          isDefault: idx === 0,
+          hasDemo: false,
+          hasFull: false,
+          playUrl: null,
+        }));
+  const activeLangCode =
+    selectedLangCode ||
+    user?.preferredLanguage ||
+    journeyData?.activity?.selectedLanguage?.languageCode ||
+    availableLanguages[0]?.languageCode ||
+    "en";
+  const activeLangOption =
+    availableLanguages.find((l) => l.languageCode === activeLangCode) || availableLanguages[0];
+  const rawPlayUrl = activeLangOption?.playUrl ?? journeyData?.activity?.playUrl ?? null;
+
+  const iframeSrcUrl = buildActivityIframeUrl(rawPlayUrl, {
+    checkpoint: currentCp,
+    demoLimit: demoCp,
+    isSubscribed: hasActiveSubscription,
+    lang: activeLangCode,
+  });
+  const playerIframeSrcUrl = iframeSrcUrl;
+  activeOriginRef.current = getSafeOrigin(playerIframeSrcUrl);
+
+  async function handleLanguageSwitch(code: string) {
+    if (!code || code === activeLangCode) return;
+    setSwitchingLang(true);
+    setSelectedLangCode(code);
+    const res = await api.setStudentActivityLanguage(code);
+    setUser((prev) => (prev ? { ...prev, preferredLanguage: code } : prev));
+    await loadJourney(code);
+    setSwitchingLang(false);
+    const langLabel =
+      res.data?.languageName ||
+      availableLanguages.find((l) => l.languageCode === code)?.languageName ||
+      code.toUpperCase();
+    setToastMessage(`Language changed to ${langLabel}`);
+    setTimeout(() => setToastMessage(null), 2200);
+  }
 
   const progressPercent = Math.min(100, Math.round((maxCp / totalCp) * 100));
   const displayClass = user?.classGrade
@@ -336,10 +613,20 @@ export default function StudentDashboardPage() {
       return;
     }
 
+    if (!iframeSrcUrl) {
+      if (!hasActiveSubscription) {
+        setShowPaywall(true);
+      } else {
+        setToastMessage("Activity link for this language is being updated.");
+        setTimeout(() => setToastMessage(null), 3500);
+      }
+      return;
+    }
+
     api.trackEvent(
       hasActiveSubscription ? "PREMIUM_STAGE_STARTED" : "DEMO_STARTED",
       journeyData?.class?.id || null,
-      { checkpoint: currentCp }
+      { checkpoint: currentCp, language: activeLangCode }
     );
     setIsPlayingGame(true);
   }
@@ -505,8 +792,35 @@ export default function StudentDashboardPage() {
                 </div>
               </div>
 
-              {/* Right Side: Refer & Earn Widget + Update Profile Button */}
+              {/* Right Side: Language Selector + Refer & Earn Widget + Update Profile Button */}
               <div className="shrink-0 flex flex-wrap items-center gap-2.5">
+                {availableLanguages.length > 0 && (
+                  <label
+                    className="px-3 py-2 bg-white hover:bg-indigo-50/50 border border-slate-200 hover:border-indigo-300 rounded-xl shadow-xs flex items-center gap-2 transition-colors"
+                    title="Change Default Activity Language"
+                  >
+                    <Globe className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <div className="leading-tight">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        Language
+                      </span>
+                      <select
+                        value={activeLangCode}
+                        disabled={switchingLang}
+                        onChange={(e) => handleLanguageSwitch(e.target.value)}
+                        className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer pr-1"
+                        aria-label="Change preferred language"
+                      >
+                        {availableLanguages.map((lang) => (
+                          <option key={lang.languageCode} value={lang.languageCode}>
+                            {lang.languageName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </label>
+                )}
+
                 {referralStats?.settings?.isEnabled !== false && (
                   <button
                     onClick={() => setShowReferAndEarn(true)}
@@ -578,9 +892,10 @@ export default function StudentDashboardPage() {
               >
                 {/* Live Activity HTML Page (Scaled, Blurry, Non-interactive) */}
                 <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none select-none">
-                  {journeyData.activity?.playUrl && (
+                  {iframeSrcUrl && (
                     <iframe
-                      src={`${BACKEND_BASE_URL}${journeyData.activity.playUrl}?checkpoint=${currentCp}&maxCompleted=${maxCp}&demoLimit=${demoCp}&isSubscribed=${hasActiveSubscription ? 1 : 0}`}
+                      key={`preview-${activeLangCode}-${hasActiveSubscription ? "full" : "demo"}`}
+                      src={iframeSrcUrl}
                       className="w-[140%] h-[140%] border-0 bg-white origin-top-left scale-[0.714] filter blur-[2px] opacity-85 select-none pointer-events-none"
                       tabIndex={-1}
                       aria-hidden="true"
@@ -591,25 +906,52 @@ export default function StudentDashboardPage() {
                 {/* Protective Glass & Gradient Overlay */}
                 <div className="absolute inset-0 bg-slate-900/25 backdrop-blur-[0.5px] pointer-events-none z-10 transition-colors group-hover:bg-slate-900/15" />
 
-                {/* Top Activity Badge */}
-                <div className="relative z-20 p-5 flex items-center justify-between">
+                {/* Top Activity Badge & Language Switcher */}
+                <div className="relative z-20 p-5 flex flex-wrap items-center justify-between gap-2">
                   <div className="px-3.5 py-1.5 rounded-full bg-slate-900/75 backdrop-blur-md border border-white/20 text-white text-xs font-bold flex items-center gap-2 shadow-sm">
                     <Gamepad2 className="w-3.5 h-3.5 text-indigo-400" />
                     <span>{journeyData.activity?.title || "Active Activity"}</span>
                   </div>
-                  <span className={`text-[11px] font-bold px-3 py-1 rounded-full shadow-sm ${
-                    hasActiveSubscription
-                      ? "bg-emerald-400 text-emerald-950"
-                      : isDemoCompleted
-                      ? "bg-purple-400 text-purple-950"
-                      : "bg-amber-400 text-amber-950"
-                  }`}>
-                    {hasActiveSubscription
-                      ? `Stage ${currentCp} • Premium`
-                      : isDemoCompleted
-                      ? "Demo Completed 🎉"
-                      : `Stage ${currentCp} • Free Demo`}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {availableLanguages.length > 0 && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-md border border-white/25 text-white text-[11px] font-semibold shadow-sm"
+                      >
+                        <Globe className="w-3 h-3 text-sky-300" />
+                        <select
+                          value={activeLangCode}
+                          disabled={switchingLang}
+                          onChange={(e) => handleLanguageSwitch(e.target.value)}
+                          className="bg-transparent text-white font-semibold focus:outline-none cursor-pointer"
+                          aria-label="Select activity language"
+                        >
+                          {availableLanguages.map((lang) => (
+                            <option
+                              key={lang.languageCode}
+                              value={lang.languageCode}
+                              className="text-slate-900 bg-white"
+                            >
+                              {lang.languageName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    <span className={`text-[11px] font-bold px-3 py-1 rounded-full shadow-sm ${
+                      hasActiveSubscription
+                        ? "bg-emerald-400 text-emerald-950"
+                        : isDemoCompleted
+                        ? "bg-purple-400 text-purple-950"
+                        : "bg-amber-400 text-amber-950"
+                    }`}>
+                      {hasActiveSubscription
+                        ? `Stage ${currentCp} • Full Version`
+                        : isDemoCompleted
+                        ? "Demo Completed 🎉"
+                        : `Stage ${currentCp} • Free Demo`}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Centered Childish Rounded PLAY or UNLOCK Button */}
@@ -955,10 +1297,31 @@ export default function StudentDashboardPage() {
               </div>
             </div>
 
-            {/* Right: Sync / Refresh & Quick Exit */}
+            {/* Right: Language Switcher, Sync / Refresh & Quick Exit */}
             <div className="flex items-center gap-2 sm:gap-3">
+              {availableLanguages.length > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200">
+                  <Globe className="w-3.5 h-3.5 text-sky-400" />
+                  <select
+                    value={activeLangCode}
+                    disabled={switchingLang}
+                    onChange={(e) => handleLanguageSwitch(e.target.value)}
+                    className="bg-transparent text-white text-xs font-semibold focus:outline-none cursor-pointer"
+                  >
+                    {availableLanguages.map((lang) => (
+                      <option
+                        key={lang.languageCode}
+                        value={lang.languageCode}
+                        className="text-slate-900 bg-white"
+                      >
+                        {lang.languageName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <button
-                onClick={loadJourney}
+                onClick={() => loadJourney(activeLangCode)}
                 className="p-2 sm:px-3 sm:py-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
                 title="Sync Journey Progress"
               >
@@ -994,13 +1357,16 @@ export default function StudentDashboardPage() {
                 <span>{toastMessage}</span>
               </div>
             )}
-            <iframe
-              src={`${BACKEND_BASE_URL}${journeyData.activity.playUrl}?checkpoint=${currentCp}&maxCompleted=${maxCp}&demoLimit=${demoCp}&isSubscribed=${hasActiveSubscription ? 1 : 0}`}
-              className="w-full h-full border-0 bg-white"
-              allow="autoplay; fullscreen; microphone; camera; display-capture"
-              sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads"
-              title="Class Game Journey Player"
-            />
+            {playerIframeSrcUrl && (
+              <iframe
+                key={`player-${activeLangCode}-${hasActiveSubscription ? "full" : "demo"}`}
+                src={playerIframeSrcUrl}
+                className="w-full h-full border-0 bg-white"
+                allow="autoplay; fullscreen; microphone; camera; display-capture"
+                sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads"
+                title="Class Game Journey Player"
+              />
+            )}
           </main>
         </div>
       )}

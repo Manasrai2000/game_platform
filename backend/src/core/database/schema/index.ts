@@ -3,6 +3,7 @@ export * from "./devices";
 export * from "./sessions";
 export * from "./audit-logs";
 export * from "./classes";
+export * from "./languages";
 export * from "./activities";
 export * from "./email-verifications";
 export * from "./monetization";

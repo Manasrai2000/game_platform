@@ -99,7 +99,7 @@ export class TrackingService {
 
         const maxCompleted = progress ? progress.max_completed_checkpoint : 0;
         const currentCp = progress ? progress.current_checkpoint : 1;
-        const demoLimit = activity.demo_checkpoints_count || 1;
+        const demoLimit = activity.demo_checkpoints_count ?? 1;
         const isDemoCompleted = maxCompleted >= demoLimit;
         const canProceed = hasActiveSubscription || currentCp <= demoLimit;
 
