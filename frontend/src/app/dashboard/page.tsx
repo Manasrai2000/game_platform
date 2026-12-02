@@ -48,6 +48,7 @@ function buildActivityIframeUrl(
     demoLimit: number;
     isSubscribed: boolean;
     lang?: string | null;
+    isPreview?: boolean;
   }
 ): string | null {
   if (!rawPlayUrl) return null;
@@ -61,6 +62,7 @@ function buildActivityIframeUrl(
     demoLimit: String(params.demoLimit),
   });
   if (params.lang) qs.set("lang", params.lang);
+  if (params.isPreview) qs.set("preview", "1");
   return `${base}${sep}${qs.toString()}`;
 }
 
@@ -571,8 +573,14 @@ export default function StudentDashboardPage() {
     demoLimit: demoCp,
     isSubscribed: hasActiveSubscription,
     lang: activeLangCode,
+    isPreview: true,
   });
-  const playerIframeSrcUrl = iframeSrcUrl;
+  const playerIframeSrcUrl = buildActivityIframeUrl(rawPlayUrl, {
+    checkpoint: currentCp,
+    demoLimit: demoCp,
+    isSubscribed: hasActiveSubscription,
+    lang: activeLangCode,
+  });
   activeOriginRef.current = getSafeOrigin(playerIframeSrcUrl);
 
   async function handleLanguageSwitch(code: string) {
@@ -890,18 +898,18 @@ export default function StudentDashboardPage() {
                 className="lg:col-span-7 relative overflow-hidden rounded-3xl min-h-[380px] sm:min-h-[440px] flex flex-col justify-between bg-slate-900 select-none group cursor-pointer"
                 title={subscriptionRequired ? "Click to upgrade & unlock Stage 2" : "Click to play activity"}
               >
-                {/* Live Activity HTML Page (Scaled, Blurry, Non-interactive) */}
-                <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none select-none">
-                  {iframeSrcUrl && (
-                    <iframe
-                      key={`preview-${activeLangCode}-${hasActiveSubscription ? "full" : "demo"}`}
-                      src={iframeSrcUrl}
-                      className="w-[140%] h-[140%] border-0 bg-white origin-top-left scale-[0.714] filter blur-[2px] opacity-85 select-none pointer-events-none"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      title="Active Activity Live Glance"
-                    />
-                  )}
+                {/* Sleek Non-Blocking Visual Card Backdrop (avoids Chrome dual-OOPIF iframe deadlock) */}
+                <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none select-none bg-gradient-to-br from-indigo-950 via-slate-900 to-sky-950">
+                  <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-indigo-500/20 blur-3xl" />
+                  <div className="absolute -bottom-24 -left-24 w-80 h-80 rounded-full bg-sky-500/20 blur-3xl" />
+                  <div
+                    className="absolute inset-0 opacity-15"
+                    style={{
+                      backgroundImage:
+                        "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.45) 1px, transparent 0)",
+                      backgroundSize: "24px 24px",
+                    }}
+                  />
                 </div>
                 {/* Protective Glass & Gradient Overlay */}
                 <div className="absolute inset-0 bg-slate-900/25 backdrop-blur-[0.5px] pointer-events-none z-10 transition-colors group-hover:bg-slate-900/15" />
@@ -1363,7 +1371,6 @@ export default function StudentDashboardPage() {
                 src={playerIframeSrcUrl}
                 className="w-full h-full border-0 bg-white"
                 allow="autoplay; fullscreen; microphone; camera; display-capture"
-                sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads"
                 title="Class Game Journey Player"
               />
             )}
