@@ -11,6 +11,9 @@ import { buildApiRouter } from "./composition-root";
 export function createApp(): express.Application {
   const app = express();
 
+  // Trust first reverse proxy (Hostinger / CDN) so req.ip and rate limits use the real client IP
+  app.set("trust proxy", 1);
+
   // Basic security headers (allowing cross-origin iframe sandbox embedding)
   app.use(
     helmet({

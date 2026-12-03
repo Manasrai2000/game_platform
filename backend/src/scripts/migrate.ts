@@ -7,20 +7,42 @@ import path from "path";
 async function runMigration() {
   console.log(`Connecting to MySQL at ${env.DB_HOST}:${env.DB_PORT}...`);
 
-  // 1. Connect without database to ensure DB exists
-  const connection = await mysql.createConnection({
-    host: env.DB_HOST,
-    port: env.DB_PORT,
-    user: env.DB_USER,
-    password: env.DB_PASSWORD,
-  });
+  // 1. Check if target database is already accessible (managed hosts like Hostinger disallow CREATE DATABASE)
+  let needsCreate = false;
+  try {
+    const directConn = await mysql.createConnection({
+      host: env.DB_HOST,
+      port: env.DB_PORT,
+      user: env.DB_USER,
+      password: env.DB_PASSWORD,
+      database: env.DB_NAME,
+    });
+    await directConn.end();
+    console.log(`✅ Database '${env.DB_NAME}' is ready.`);
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === "ER_BAD_DB_ERROR") {
+      needsCreate = true;
+    } else {
+      throw err;
+    }
+  }
 
-  console.log(`Ensuring database '${env.DB_NAME}' exists...`);
-  await connection.query(
-    `CREATE DATABASE IF NOT EXISTS \`${env.DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
-  );
-  await connection.end();
-  console.log(`✅ Database '${env.DB_NAME}' is ready.`);
+  if (needsCreate) {
+    const connection = await mysql.createConnection({
+      host: env.DB_HOST,
+      port: env.DB_PORT,
+      user: env.DB_USER,
+      password: env.DB_PASSWORD,
+    });
+
+    console.log(`Ensuring database '${env.DB_NAME}' exists...`);
+    await connection.query(
+      `CREATE DATABASE IF NOT EXISTS \`${env.DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
+    );
+    await connection.end();
+    console.log(`✅ Database '${env.DB_NAME}' created.`);
+  }
 
   // 2. Connect with pool to the target database and run migrations
   const pool = mysql.createPool({
