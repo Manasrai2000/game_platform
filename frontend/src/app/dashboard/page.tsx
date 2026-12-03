@@ -136,6 +136,10 @@ export default function StudentDashboardPage() {
         router.push("/admin");
         return;
       }
+      if (res.data.user.role === "SALES") {
+        router.push("/sales");
+        return;
+      }
       setUser(res.data.user);
       if (res.data.user.preferredLanguage) {
         setSelectedLangCode(res.data.user.preferredLanguage);

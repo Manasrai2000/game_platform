@@ -44,6 +44,8 @@ export default function LoginPage() {
 
       if (res.data?.user.role === "ADMIN") {
         window.location.href = "/admin";
+      } else if (res.data?.user.role === "SALES") {
+        window.location.href = "/sales";
       } else {
         window.location.href = "/dashboard";
       }

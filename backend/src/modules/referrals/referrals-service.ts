@@ -7,6 +7,8 @@ import {
   referrals,
   promo_referral_codes,
   referral_settings,
+  sales_agents,
+  PromoReferralCodeModel,
 } from "../../core/database/schema/index";
 import { BadRequestError, ConflictError, NotFoundError } from "../../core/errors/app-error";
 
@@ -82,11 +84,63 @@ export class ReferralsService {
     return this.getReferralSettings();
   }
 
+  private async validatePromoEligibility(promo: PromoReferralCodeModel): Promise<string | null> {
+    if (!promo.is_active) {
+      return "This referral/coupon code has been deactivated by admin.";
+    }
+    if (new Date() > new Date(promo.expires_at)) {
+      return `This referral/coupon code expired on ${new Date(promo.expires_at).toLocaleDateString()}.`;
+    }
+    if (promo.max_uses !== null && promo.used_count >= promo.max_uses) {
+      return "This referral/coupon code has reached its maximum usage limit.";
+    }
+    if (promo.sales_agent_id) {
+      const [agent] = await db
+        .select({ associationStatus: sales_agents.association_status })
+        .from(sales_agents)
+        .where(eq(sales_agents.id, promo.sales_agent_id))
+        .limit(1);
+      if (!agent || agent.associationStatus !== "ACTIVE") {
+        return "This sales partner referral code is no longer active.";
+      }
+    }
+    return null;
+  }
+
   /**
    * Public: Validates a shareable referral code on the /register?ref=CODE page.
+   * Supports both Sales Partner / Official Promo codes and Peer Student referral codes.
    */
   async getPublicReferralInfo(code: string) {
     const cleanCode = code.trim().toUpperCase();
+
+    const [promo] = await db
+      .select()
+      .from(promo_referral_codes)
+      .where(eq(promo_referral_codes.code, cleanCode))
+      .limit(1);
+
+    if (promo) {
+      const errReason = await this.validatePromoEligibility(promo);
+      if (errReason) {
+        return { valid: false, reason: errReason };
+      }
+      const discountType = promo.discount_flat_inr > 0 ? ("FLAT" as const) : ("PERCENT" as const);
+      const discountValue =
+        promo.discount_flat_inr > 0 ? promo.discount_flat_inr : promo.discount_percent;
+
+      return {
+        valid: true,
+        referralCode: promo.code,
+        referrerName:
+          promo.coupon_category === "SALES" || promo.sales_agent_id
+            ? `Official Partner (${promo.code})`
+            : promo.label || "Official Partner",
+        discountType,
+        discountValue,
+      };
+    }
+
     const settings = await this.getReferralSettings();
 
     if (!settings.is_enabled) {
@@ -131,6 +185,15 @@ export class ReferralsService {
   async attributeRegistrationReferral(newUserId: number, refCode?: string): Promise<void> {
     if (!refCode || !refCode.trim()) return;
     const cleanCode = refCode.trim().toUpperCase();
+
+    // Sales/Promo codes are already stored in users.referred_by_code without peer wallet rewards
+    const [promo] = await db
+      .select({ id: promo_referral_codes.id })
+      .from(promo_referral_codes)
+      .where(eq(promo_referral_codes.code, cleanCode))
+      .limit(1);
+    if (promo) return;
+
     const settings = await this.getReferralSettings();
     if (!settings.is_enabled) return;
 
@@ -191,18 +254,9 @@ export class ReferralsService {
       .limit(1);
 
     if (promo) {
-      if (!promo.is_active) {
-        throw new BadRequestError("This coupon code has been deactivated by admin.");
-      }
-
-      if (new Date() > new Date(promo.expires_at)) {
-        throw new BadRequestError(
-          `This coupon code expired on ${new Date(promo.expires_at).toLocaleDateString()}.`
-        );
-      }
-
-      if (promo.max_uses !== null && promo.used_count >= promo.max_uses) {
-        throw new BadRequestError("This coupon code has reached its maximum usage limit.");
+      const errReason = await this.validatePromoEligibility(promo);
+      if (errReason) {
+        throw new BadRequestError(errReason);
       }
 
       let discountAmount = 0;
@@ -218,7 +272,10 @@ export class ReferralsService {
         valid: true,
         source: "ADMIN_PROMO" as const,
         referralCode: promo.code,
-        referrerName: promo.label || "Official Coupon",
+        referrerName:
+          promo.coupon_category === "SALES" || promo.sales_agent_id
+            ? `Official Partner (${promo.code})`
+            : promo.label || "Official Coupon",
         discountPercent: promo.discount_percent,
         discountFlatInr: promo.discount_flat_inr,
         discountAmount,

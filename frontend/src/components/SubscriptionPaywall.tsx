@@ -530,10 +530,17 @@ export function SubscriptionPaywall({
                       <CheckCircle2 className="w-4 h-4" />
                       <span>
                         Applied!{" "}
-                        {appliedReferral.discountFlatInr > 0
-                          ? `Flat ₹${appliedReferral.discountFlatInr} OFF`
-                          : `${appliedReferral.discountPercent}% Discount`}{" "}
-                        (-₹{discountAmount}) via {appliedReferral.referrerName}
+                        {discountAmount > 0 ? (
+                          <>
+                            {appliedReferral.discountFlatInr > 0
+                              ? `Flat ₹${appliedReferral.discountFlatInr} OFF`
+                              : `${appliedReferral.discountPercent}% Discount`}{" "}
+                            (-₹{discountAmount})
+                          </>
+                        ) : (
+                          "Partner Referral Code Linked"
+                        )}{" "}
+                        via {appliedReferral.referrerName}
                       </span>
                     </div>
                   )}

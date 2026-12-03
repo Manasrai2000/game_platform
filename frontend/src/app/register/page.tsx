@@ -271,13 +271,22 @@ export default function RegisterPage() {
                 <span>Invited by {referralInfo.referrerName}!</span>
               </div>
               <p className="text-[11px] text-emerald-800 mt-0.5">
-                Complete registration to unlock{" "}
-                <strong>
-                  {referralInfo.discountType === "PERCENT"
-                    ? `${referralInfo.discountValue}% OFF`
-                    : `₹${referralInfo.discountValue} OFF`}
-                </strong>{" "}
-                on your subscription! (Code: <span className="font-mono font-bold">{referralCode}</span>)
+                {referralInfo.discountValue && referralInfo.discountValue > 0 ? (
+                  <>
+                    Complete registration to unlock{" "}
+                    <strong>
+                      {referralInfo.discountType === "PERCENT"
+                        ? `${referralInfo.discountValue}% OFF`
+                        : `₹${referralInfo.discountValue} OFF`}
+                    </strong>{" "}
+                    on your subscription! (Code: <span className="font-mono font-bold">{referralCode}</span>)
+                  </>
+                ) : (
+                  <>
+                    Registering through official partner link (Code:{" "}
+                    <span className="font-mono font-bold">{referralCode}</span>)
+                  </>
+                )}
               </p>
             </div>
           </div>

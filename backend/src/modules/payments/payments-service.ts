@@ -14,6 +14,7 @@ import { env } from "../../core/config/env";
 import { BadRequestError, ConflictError, NotFoundError } from "../../core/errors/app-error";
 import { referralsService } from "../referrals/referrals-service";
 import { trackingService } from "../tracking/tracking-service";
+import { salesService } from "../sales/sales-service";
 
 export class PaymentsService {
   /**
@@ -506,6 +507,15 @@ export class PaymentsService {
           .update(promo_referral_codes)
           .set({ used_count: sql`${promo_referral_codes.used_count} + 1` })
           .where(eq(promo_referral_codes.id, promo.id));
+
+        if (promo.sales_agent_id) {
+          await salesService.recordConversionCommission({
+            salesAgentId: promo.sales_agent_id,
+            studentUserId: userId,
+            orderId: order.id,
+            referralCode: promo.code,
+          });
+        }
       } else {
         const settings = await referralsService.getReferralSettings();
         const [referrer] = await db

@@ -6,7 +6,7 @@ export interface DeviceBindingResult {
 
 export interface VerifyDeviceParams {
   userId: number;
-  role: "STUDENT" | "ADMIN";
+  role: "STUDENT" | "ADMIN" | "SALES";
   rawDeviceToken?: string;
   clientPublicKeySpki?: string;
   dbscSessionId?: string;

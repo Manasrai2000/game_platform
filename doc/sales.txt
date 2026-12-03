@@ -1,0 +1,7 @@
+admin kuch sales ke persons se connect karega
+wo sales ke persons ko koi refer code milega ya shareable link
+admin sales ke person ka tracking bhi karega ki usane kon kon se bacho ko convert kiya hai
+sales wale ka ek fixed commission hoga per student but jab student subscription buy karega 
+sales wale ke account me usako dikhega ki kitane bache convert ho chuke hai count ke form me bacho ka details nahi dikhega and total commission kitani hui wo dikhega
+sales wala apana bank details bhi daal sakata hai taki usake bank pe paise direct usake commission transfer kar saken by admin
+commission agar admin pay kar den to usake account me bhi updated ho jayega and ek payment history ki record bhi save ho jayegi

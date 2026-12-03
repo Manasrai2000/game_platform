@@ -167,7 +167,15 @@ export default function HelpdeskPage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
-              href={user ? (user.role === "ADMIN" ? "/admin" : "/dashboard") : "/"}
+              href={
+                user
+                  ? user.role === "ADMIN"
+                    ? "/admin"
+                    : user.role === "SALES"
+                      ? "/sales"
+                      : "/dashboard"
+                  : "/"
+              }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />

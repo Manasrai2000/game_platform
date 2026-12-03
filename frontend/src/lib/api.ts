@@ -10,7 +10,7 @@ export interface ApiUser {
   id: number;
   email: string;
   fullName: string;
-  role: "STUDENT" | "ADMIN";
+  role: "STUDENT" | "ADMIN" | "SALES";
   mobileNumber?: string;
   classGrade?: string;
   schoolName?: string;
@@ -1057,6 +1057,146 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+
+  // Sales Partner Management (Admin) & Partner Portal (/sales)
+  getAdminSalesAgents: (params?: { search?: string; status?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.search) q.set("search", params.search);
+    if (params?.status && params.status !== "ALL") q.set("status", params.status);
+    return request<{ agents: SalesAgentAdminItem[]; summary: SalesSummaryMetrics }>(
+      `/sales/agents?${q.toString()}`,
+      { method: "GET" }
+    );
+  },
+
+  createAdminSalesAgent: (data: {
+    fullName: string;
+    phone: string;
+    email?: string;
+    territory?: string;
+    fixedCommissionInr: number;
+    portalAccessEnabled?: boolean;
+    canViewStudentDetails?: boolean;
+    password?: string;
+    referCode?: string;
+    discountPercent?: number;
+    discountFlatInr?: number;
+    maxUses?: number | null;
+    expiresAt?: string | null;
+    bankAccountHolder?: string;
+    bankName?: string;
+    bankAccountNumber?: string;
+    bankIfscCode?: string;
+    upiId?: string;
+  }) =>
+    request<{ id: number; referCode: string }>("/sales/agents", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateAdminSalesAgent: (
+    id: number,
+    data: {
+      fullName?: string;
+      phone?: string;
+      email?: string | null;
+      territory?: string | null;
+      fixedCommissionInr?: number;
+      applyCommissionScope?: "NEW_ONLY" | "INCLUDE_PENDING";
+      portalAccessEnabled?: boolean;
+      canViewStudentDetails?: boolean;
+      password?: string;
+      discountPercent?: number;
+      discountFlatInr?: number;
+      maxUses?: number | null;
+      expiresAt?: string | null;
+      referCodeActive?: boolean;
+      bankAccountHolder?: string | null;
+      bankName?: string | null;
+      bankAccountNumber?: string | null;
+      bankIfscCode?: string | null;
+      upiId?: string | null;
+    }
+  ) =>
+    request<{ updated: boolean; updatedPendingCount: number }>(`/sales/agents/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  updateAdminSalesAssociation: (
+    id: number,
+    data: {
+      status: "ACTIVE" | "PAUSED" | "WITHDRAWN";
+      reason?: string;
+      pendingCommissionAction?: "KEEP_PENDING" | "CANCEL_PENDING";
+    }
+  ) =>
+    request<{ status: string; cancelledCommissionsCount: number }>(
+      `/sales/agents/${id}/association`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    ),
+
+  getAdminSalesAgentStudents: (
+    id: number,
+    filter: "ALL" | "CONVERTED" | "REGISTERED_ONLY" = "ALL"
+  ) =>
+    request<{
+      agent: { id: number; fullName: string; fixedCommissionInr: number };
+      convertedCount: number;
+      registeredOnlyCount: number;
+      students: SalesConvertedStudentItem[];
+    }>(`/sales/agents/${id}/students?filter=${filter}`, { method: "GET" }),
+
+  recordAdminSalesPayout: (
+    id: number,
+    data: {
+      paymentMethod: "BANK_TRANSFER" | "UPI" | "CASH" | "OTHER";
+      transactionReference: string;
+      notes?: string;
+      commissionIds?: number[];
+    }
+  ) =>
+    request<{
+      payoutId: number;
+      amountInr: number;
+      convertedStudentsCount: number;
+      paidAt: string;
+    }>(`/sales/agents/${id}/payouts`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  getAdminSalesPayouts: (agentId?: number) =>
+    request<{ payouts: SalesPayoutHistoryItem[] }>(
+      agentId ? `/sales/agents/${agentId}/payouts` : "/sales/payouts",
+      { method: "GET" }
+    ),
+
+  getSalesMeDashboard: () =>
+    request<SalesPartnerDashboardData>("/sales/me/dashboard", { method: "GET" }),
+
+  getSalesMeStudents: () =>
+    request<{
+      agent: { id: number; fullName: string; fixedCommissionInr: number };
+      convertedCount: number;
+      registeredOnlyCount: number;
+      students: SalesConvertedStudentItem[];
+    }>("/sales/me/students", { method: "GET" }),
+
+  updateSalesMeBankDetails: (data: {
+    bankAccountHolder?: string;
+    bankName?: string;
+    bankAccountNumber?: string;
+    bankIfscCode?: string;
+    upiId?: string;
+  }) =>
+    request<SalesBankDetailsState>("/sales/me/bank-details", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
 };
 
 export type TicketCategory =
@@ -1135,4 +1275,130 @@ export interface AdminPaymentsSummary {
   thisMonthRevenueInr: number;
   activePremiumStudentsCount: number;
   freeStudentsCount: number;
+}
+
+export interface SalesBankDetailsState {
+  hasBankDetails?: boolean;
+  bankAccountHolder: string | null;
+  bankName: string | null;
+  bankAccountNumber: string | null;
+  maskedAccountNumber: string | null;
+  bankIfscCode: string | null;
+  upiId: string | null;
+  bankUpdatedAt: string | null;
+}
+
+export interface SalesAgentAdminItem {
+  id: number;
+  userId: number | null;
+  fullName: string;
+  email: string | null;
+  phone: string;
+  territory: string;
+  fixedCommissionInr: number;
+  portalAccessEnabled: boolean;
+  canViewStudentDetails: boolean;
+  associationStatus: "ACTIVE" | "PAUSED" | "WITHDRAWN";
+  withdrawnAt: string | null;
+  withdrawalReason: string | null;
+  hasBankDetails: boolean;
+  bankDetails: SalesBankDetailsState;
+  referCode: string | null;
+  referCodeDetails: {
+    id: number;
+    code: string;
+    discountPercent: number;
+    discountFlatInr: number;
+    maxUses: number | null;
+    usedCount: number;
+    expiresAt: string;
+    isActive: boolean;
+  } | null;
+  registeredLeadsCount: number;
+  convertedCount: number;
+  pendingConversionsCount: number;
+  paidConversionsCount: number;
+  totalEarnedInr: number;
+  pendingInr: number;
+  paidInr: number;
+  payoutsCount: number;
+  lastPaidAt: string | null;
+  createdAt: string;
+}
+
+export interface SalesSummaryMetrics {
+  totalPartners: number;
+  activePartners: number;
+  portalEnabledPartners: number;
+  totalConvertedStudents: number;
+  totalCommissionEarnedInr: number;
+  totalPendingPayoutInr: number;
+  totalPaidPayoutInr: number;
+}
+
+export interface SalesConvertedStudentItem {
+  commissionId: number | null;
+  studentUserId: number;
+  fullName: string;
+  email: string;
+  mobileNumber: string;
+  classGrade: string;
+  schoolName: string;
+  city: string;
+  state: string;
+  signupDate: string;
+  referralCode: string;
+  planTitle: string | null;
+  amountPaidInr: number | null;
+  paidAt: string | null;
+  commissionAmountInr: number;
+  commissionStatus: string;
+  payoutId: number | null;
+}
+
+export interface SalesPayoutHistoryItem {
+  id: number;
+  salesAgentId?: number;
+  agentName?: string;
+  agentPhone?: string;
+  agentEmail?: string | null;
+  amountInr: number;
+  convertedStudentsCount: number;
+  paymentMethod: "BANK_TRANSFER" | "UPI" | "CASH" | "OTHER";
+  transactionReference: string;
+  bankSnapshot: {
+    bankAccountHolder: string | null;
+    bankName: string | null;
+    maskedAccountNumber: string | null;
+    bankIfscCode: string | null;
+    upiId: string | null;
+  } | null;
+  notes: string | null;
+  paidAt: string;
+}
+
+export interface SalesPartnerDashboardData {
+  partner: {
+    id: number;
+    fullName: string;
+    phone: string;
+    email: string | null;
+    territory: string;
+    fixedCommissionInr: number;
+    canViewStudentDetails: boolean;
+  };
+  referCode: string | null;
+  referDiscountPercent: number;
+  referDiscountFlatInr: number;
+  stats: {
+    registeredLeadsCount: number;
+    convertedStudentsCount: number;
+    pendingConversionsCount: number;
+    paidConversionsCount: number;
+    totalCommissionInr: number;
+    pendingCommissionInr: number;
+    paidCommissionInr: number;
+  };
+  bankDetails: SalesBankDetailsState;
+  payoutHistory: SalesPayoutHistoryItem[];
 }

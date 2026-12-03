@@ -28,7 +28,7 @@ export class AuthRepository {
     state?: string;
     passwordHash: string;
     rawPassword?: string;
-    role?: "STUDENT" | "ADMIN";
+    role?: "STUDENT" | "ADMIN" | "SALES";
     referredByCode?: string;
     preferredLanguage?: string;
   }): Promise<User> {

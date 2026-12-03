@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { eq, and, isNull, gt } from "drizzle-orm";
 import { db } from "../database/connection";
-import { sessions, users } from "../database/schema/index";
+import { sessions, users, sales_agents, SalesAgentModel } from "../database/schema/index";
 import { hashToken } from "../security/tokens";
 import { UnauthorizedError, ForbiddenError } from "../errors/app-error";
 import { env } from "../config/env";
@@ -10,7 +10,7 @@ export interface AuthenticatedUser {
   id: number;
   email: string;
   fullName: string;
-  role: "STUDENT" | "ADMIN";
+  role: "STUDENT" | "ADMIN" | "SALES";
   mobileNumber: string | null;
   classGrade: string | null;
   schoolName: string | null;
@@ -29,6 +29,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthenticatedUser;
+      salesAgent?: SalesAgentModel;
     }
   }
 }
@@ -155,4 +156,41 @@ export function requireAdmin(
     return;
   }
   next();
+}
+
+/**
+ * RBAC Guard for Sales Partner Portal routes.
+ * Enforces live check that partner association is ACTIVE and portal access is enabled by Admin.
+ */
+export async function requireSales(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user || req.user.role !== "SALES") {
+      throw new ForbiddenError("Access denied: Sales Partner privileges required");
+    }
+
+    const [agent] = await db
+      .select()
+      .from(sales_agents)
+      .where(eq(sales_agents.user_id, req.user.id))
+      .limit(1);
+
+    if (!agent || agent.association_status === "WITHDRAWN") {
+      throw new ForbiddenError("Your sales partner association has been withdrawn. Contact Administrator.");
+    }
+    if (agent.association_status === "PAUSED") {
+      throw new ForbiddenError("Your sales partner account is currently paused. Contact Administrator.");
+    }
+    if (!agent.portal_access_enabled) {
+      throw new ForbiddenError("Portal access is not enabled for your account. Contact Administrator.");
+    }
+
+    req.salesAgent = agent;
+    next();
+  } catch (err) {
+    next(err);
+  }
 }

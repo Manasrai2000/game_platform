@@ -8,6 +8,7 @@ import { trackingRoutes } from "./modules/tracking/tracking-routes";
 import { referralsRoutes } from "./modules/referrals/referrals-routes";
 import { paymentsRoutes } from "./modules/payments/payments-routes";
 import { helpdeskRoutes } from "./modules/helpdesk/helpdesk-routes";
+import { salesRoutes } from "./modules/sales/sales-routes";
 
 export function buildApiRouter(): Router {
   const router = Router();
@@ -21,6 +22,7 @@ export function buildApiRouter(): Router {
   router.use("/referrals", referralsRoutes);
   router.use("/payments", paymentsRoutes);
   router.use("/helpdesk", helpdeskRoutes);
+  router.use("/sales", salesRoutes);
 
   return router;
 }

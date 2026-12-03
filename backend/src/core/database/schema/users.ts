@@ -27,7 +27,7 @@ export const users = mysqlTable(
     city: varchar("city", { length: 100 }).notNull().default(""),
     state: varchar("state", { length: 100 }).notNull().default(""),
     preferred_language: varchar("preferred_language", { length: 32 }).notNull().default("en"),
-    role: mysqlEnum("role", ["STUDENT", "ADMIN"]).notNull().default("STUDENT"),
+    role: mysqlEnum("role", ["STUDENT", "ADMIN", "SALES"]).notNull().default("STUDENT"),
     is_active: boolean("is_active").notNull().default(true),
     referral_code: varchar("referral_code", { length: 32 }),
     referred_by_code: varchar("referred_by_code", { length: 32 }),

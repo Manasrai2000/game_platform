@@ -8,3 +8,5 @@ export * from "./activities";
 export * from "./email-verifications";
 export * from "./monetization";
 export * from "./helpdesk";
+export * from "./sales-agents";
+export * from "./sales";

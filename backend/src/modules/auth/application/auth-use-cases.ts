@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import { db } from "../../../core/database/connection";
+import { sales_agents } from "../../../core/database/schema/index";
 import { authRepository } from "../infrastructure/auth-repository";
 import { deviceLockService } from "../../devices/public/device-service";
 import { hashPassword, verifyPassword } from "../../../core/security/argon2";
@@ -18,7 +21,7 @@ export interface AuthSuccessResult {
     id: number;
     email: string;
     fullName: string;
-    role: "STUDENT" | "ADMIN";
+    role: "STUDENT" | "ADMIN" | "SALES";
     mobileNumber: string;
     classGrade: string;
     schoolName: string;
@@ -199,6 +202,25 @@ export class AuthUseCases {
 
     if (!user.is_active) {
       throw new ForbiddenError("Account is inactive. Please contact Administrator.");
+    }
+
+    // Sales Partners can only log in when association is ACTIVE and portal access is enabled by Admin
+    if (user.role === "SALES") {
+      const [agent] = await db
+        .select()
+        .from(sales_agents)
+        .where(eq(sales_agents.user_id, user.id))
+        .limit(1);
+
+      if (!agent || agent.association_status === "WITHDRAWN") {
+        throw new ForbiddenError("Your sales partner association has been withdrawn. Please contact Administrator.");
+      }
+      if (agent.association_status === "PAUSED") {
+        throw new ForbiddenError("Your sales partner account is currently paused. Please contact Administrator.");
+      }
+      if (!agent.portal_access_enabled) {
+        throw new ForbiddenError("Portal access is not enabled for your account yet. Please contact Administrator.");
+      }
     }
 
     // 2. Verify password with Argon2id

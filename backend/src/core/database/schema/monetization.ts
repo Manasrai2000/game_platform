@@ -13,6 +13,7 @@ import {
 import { sql } from "drizzle-orm";
 import { users } from "./users";
 import { classes } from "./classes";
+import { sales_agents } from "./sales-agents";
 
 /**
  * Subscription Plans (e.g., Annual Class Pass, Term Pass)
@@ -194,6 +195,13 @@ export const promo_referral_codes = mysqlTable(
     used_count: int("used_count").notNull().default(0),
     expires_at: datetime("expires_at", { fsp: 3 }).notNull(),
     is_active: boolean("is_active").notNull().default(true),
+    sales_agent_id: bigint("sales_agent_id", { mode: "number", unsigned: true }).references(
+      () => sales_agents.id,
+      { onDelete: "set null" }
+    ),
+    coupon_category: mysqlEnum("coupon_category", ["PROMO", "SALES"])
+      .notNull()
+      .default("PROMO"),
     created_by_admin_id: bigint("created_by_admin_id", { mode: "number", unsigned: true })
       .references(() => users.id, { onDelete: "set null" }),
     created_at: datetime("created_at", { fsp: 3 })
@@ -206,6 +214,7 @@ export const promo_referral_codes = mysqlTable(
   (table) => [
     uniqueIndex("uq_promo_code").on(table.code),
     index("idx_promo_active_exp").on(table.is_active, table.expires_at),
+    index("idx_promo_sales_agent").on(table.sales_agent_id, table.coupon_category),
   ]
 );
 

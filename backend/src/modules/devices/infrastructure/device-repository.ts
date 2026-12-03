@@ -17,8 +17,8 @@ export class DeviceRepository {
     const { userId, role, rawDeviceToken, clientPublicKeySpki, dbscSessionId, deviceLabel, clientIp } =
       params;
 
-    // Admin accounts are exempt from single-device lock
-    if (role === "ADMIN") {
+    // Admin and Sales Partner accounts are exempt from single-device lock
+    if (role === "ADMIN" || role === "SALES") {
       return null;
     }
 

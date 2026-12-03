@@ -28,6 +28,7 @@ import { AdminReferralsTab } from "@/components/admin/AdminReferralsTab";
 import { AdminReferralProgramTab } from "@/components/admin/AdminReferralProgramTab";
 import { AdminHelpdeskTab } from "@/components/admin/AdminHelpdeskTab";
 import { AdminPaymentsTab } from "@/components/admin/AdminPaymentsTab";
+import { AdminSalesTab } from "@/components/admin/AdminSalesTab";
 import { AdminActivityLinksModal } from "@/components/admin/AdminActivityLinksModal";
 import {
   Gamepad2,
@@ -73,13 +74,14 @@ import {
   IndianRupee,
   Globe,
   Link2,
+  Briefcase,
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [adminUser, setAdminUser] = useState<ApiUser | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "students" | "classes" | "languages" | "activities" | "plans" | "payments" | "referrals" | "referralProgram" | "helpdesk"
+    "students" | "classes" | "languages" | "activities" | "plans" | "payments" | "referrals" | "referralProgram" | "sales" | "helpdesk"
   >("students");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -1285,6 +1287,23 @@ export default function AdminDashboardPage() {
                     {referralLedger.length}
                   </span>
                 </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab("sales");
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === "sales"
+                      ? "bg-indigo-50 text-indigo-700 border border-indigo-100 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Briefcase className={`w-4 h-4 ${activeTab === "sales" ? "text-indigo-600" : "text-slate-400"}`} />
+                    <span>Sales Team &amp; Payouts</span>
+                  </div>
+                </button>
               </nav>
             </div>
 
@@ -1369,6 +1388,8 @@ export default function AdminDashboardPage() {
                   ? "Coupon Codes & Expiration Control"
                   : activeTab === "referralProgram"
                   ? "Student Refer & Earn Rules"
+                  : activeTab === "sales"
+                  ? "Sales Partners, Attribution & Payouts"
                   : "Helpdesk & Priority Support Queue"}
               </span>
             </div>
@@ -2580,7 +2601,12 @@ export default function AdminDashboardPage() {
             />
           )}
 
-          {/* TAB 7: HELPDESK PRIORITY QUEUE */}
+          {/* TAB 7: SALES TEAM & PAYOUTS */}
+          {activeTab === "sales" && (
+            <AdminSalesTab onActionMessage={setActionMessage} />
+          )}
+
+          {/* TAB 8: HELPDESK PRIORITY QUEUE */}
           {activeTab === "helpdesk" && (
             <AdminHelpdeskTab
               tickets={helpdeskTickets}

@@ -28,7 +28,12 @@ export default function Home() {
     };
   }, []);
 
-  const dashboardHref = user?.role === "ADMIN" ? "/admin" : "/dashboard";
+  const dashboardHref =
+    user?.role === "ADMIN"
+      ? "/admin"
+      : user?.role === "SALES"
+        ? "/sales"
+        : "/dashboard";
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between">
@@ -115,7 +120,14 @@ export default function Home() {
               className="w-full sm:w-auto px-7 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm transition-all shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 cursor-pointer"
             >
               <LayoutDashboard className="w-4 h-4" />
-              <span>Go to {user.role === "ADMIN" ? "Admin Panel" : "Student Dashboard"}</span>
+              <span>
+                Go to{" "}
+                {user.role === "ADMIN"
+                  ? "Admin Panel"
+                  : user.role === "SALES"
+                    ? "Sales Partner Portal"
+                    : "Student Dashboard"}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           ) : (
